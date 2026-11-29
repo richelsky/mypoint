@@ -139,6 +139,7 @@ body.side-off #sideToggle{display:flex}
 .tg{display:flex;align-items:center;gap:3px;background:#243542;color:#9fb3c8;
   padding:4px 7px;border-radius:4px;font-size:11.5px;cursor:pointer;user-select:none}
 .tg:hover{background:#2e4354;color:#fff}
+#locBtn.on{background:#1e88e5!important;color:#fff!important}
 .tg input{margin:0;cursor:pointer;width:12px;height:12px}
 .dl{background:none;border:1px solid #4a3a3a;color:#b08a8a;font-size:10px;padding:0 5px;
   border-radius:3px;cursor:pointer;flex-shrink:0;line-height:15px;opacity:.55}
@@ -188,6 +189,7 @@ body.side-off #sideToggle{display:flex}
       <button class="btn" id="impBtn" title="导入 KML / KMZ / GPX">导入</button>
       <button class="btn g" id="clearAll" title="取消地图上所有显示">清空</button>
       <label class="tg" title="地图上是否显示名称"><input type="checkbox" id="showName" checked>名称</label>
+      <button class="btn" id="locBtn" title="定位到当前位置">定位</button>
       <input type="file" id="fileIn" accept=".kml,.kmz,.gpx,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/gpx+xml" multiple style="display:none">
     </div>
     <div id="list"></div>
@@ -273,7 +275,7 @@ function syncLabelZoom(){
 }
 map.on('zoomend', syncLabelZoom);
 var curBase=[];
-function setBase(i){
+function setBase(i, silent){
   var bm=BASEMAPS[i];
   var tk='';
   if(bm.tk){
@@ -287,13 +289,18 @@ function setBase(i){
   }
   var kv = {};
   if(bm.need && !KEYS[bm.need]){
+    // 启动时静默跳过，别用弹框把主线程卡住；用户主动点的时候才问
+    if(silent){ return; }
     var got = askKey(bm.need);
     if(!got){
-      alert('没有填密钥，这个底图用不了。换一个不需要密钥的试试。');
+      document.querySelectorAll('#bm button').forEach(function(x,k){
+        x.classList.toggle('on', k === curIdx);
+      });
       return;
     }
   }
   if(bm.need) kv[bm.need] = KEYS[bm.need];
+  curIdx = i;
   curBase.forEach(function(x){ map.removeLayer(x); });
   curBase=[];
   bm.l.forEach(function(b){
@@ -792,6 +799,37 @@ function clearAll(){
 }
 document.getElementById('clearAll').onclick=clearAll;
 
+var watchId=null, locLayer=null;
+function stopLocate(){
+  if(watchId!==null){ try{navigator.geolocation.clearWatch(watchId);}catch(e){} watchId=null; }
+  if(locLayer){ map.removeLayer(locLayer); locLayer=null; }
+  var b=document.getElementById('locBtn');
+  if(b){ b.classList.remove('on'); b.textContent='定位'; }
+}
+document.getElementById('locBtn').onclick=function(){
+  if(watchId!==null){ stopLocate(); return; }
+  if(!navigator.geolocation){ alert('这个浏览器不支持定位'); return; }
+  if(location.protocol==='file:'){ alert('本地文件打开时浏览器不允许定位，用线上地址打开才行'); return; }
+  var btn=this, first=true;
+  btn.textContent='定位中';
+  watchId=navigator.geolocation.watchPosition(function(pos){
+    var la=pos.coords.latitude, ln=pos.coords.longitude, acc=pos.coords.accuracy||30;
+    if(locLayer) map.removeLayer(locLayer);
+    locLayer=L.layerGroup([
+      L.circle([la,ln],{radius:acc,color:'#3b82f6',weight:1,fillColor:'#3b82f6',fillOpacity:.12}),
+      L.circleMarker([la,ln],{radius:7,color:'#fff',weight:2.5,fillColor:'#2563eb',fillOpacity:1})
+        .bindTooltip('我在这儿 ±'+Math.round(acc)+' 米',{direction:'top',offset:[0,-8]})
+    ]).addTo(map);
+    if(first){ map.setView([la,ln],Math.max(map.getZoom(),15)); first=false; }
+    btn.textContent='停止'; btn.classList.add('on');
+    syncLabelZoom();
+  }, function(err){
+    var m = err.code===1 ? '没给授权，去浏览器设置里允许定位' : (err.code===2 ? '拿不到位置，可能没开 GPS' : (err.message||'定位失败'));
+    alert('定位失败：'+m);
+    stopLocate();
+  }, {enableHighAccuracy:true, timeout:15000, maximumAge:3000});
+};
+
 /* 面板折叠/展开，手机上默认收起来 */
 function toggleSide(off){
   document.body.classList.toggle('side-off', off);
@@ -1110,7 +1148,7 @@ async function importFiles(files){
       var id = 'imp_' + Date.now() + '_' + i;
       var name = f.name.replace(/\.(kml|kmz|gpx)$/i, '');
       IMPORTS.push({id: id, name: name, items: items});
-      await idbPut({id: id, name: name, items: items});
+      await withTimeout(idbPut({id: id, name: name, items: items}), 15000, '存导入记录');
       console.log('导入', f.name, items.length, '个地标');
     }catch(e){
       alert('导入 ' + f.name + ' 失败：' + e.message);
@@ -1126,11 +1164,22 @@ async function importFiles(files){
   }
 }
 
+function withTimeout(p, ms, tag){
+  return Promise.race([
+    p,
+    new Promise(function(_, rej){ setTimeout(function(){ rej(new Error(tag + ' 超时')); }, ms); })
+  ]);
+}
+
 async function loadImports(){
   try{
-    var all = await idbAll();
+    // 浏览器里 IndexedDB 偶尔会卡在 open 上，卡住就整个页面停在"正在解压"
+    var all = await withTimeout(idbAll(), 4000, '读导入记录');
     IMPORTS = all || [];
-  }catch(e){ console.warn('读取导入记录失败', e); }
+  }catch(e){
+    console.warn('读取导入记录失败，按空处理', e);
+    IMPORTS = [];
+  }
 }
 
 async function removeImport(id, name){
@@ -1170,7 +1219,7 @@ async function boot(){
     recount(TREE);
     initTree();
     render();
-    setBase(2);
+    setBase(5);
     syncLabelZoom();
     updateBar();
     document.getElementById('bar').textContent += '（载入 '+((Date.now()-t0)/1000).toFixed(1)+' 秒）';
