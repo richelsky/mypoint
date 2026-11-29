@@ -175,6 +175,24 @@ var B64 = "__DATA__";
 var TREE = null;
 
 /* 底图源全部取自本机奥维互动地图的图源配置 */
+/* 需要用户自己填的密钥，全存浏览器本地，不写死在页面里 */
+var KEYS = {
+  tdt: localStorage.getItem('rb_tdt') || '',
+  geo: localStorage.getItem('rb_geo') || ''
+};
+var KEY_TIP = {
+  tdt: '天地图需要密钥 tk。去 console.tianditu.gov.cn 注册（免费，实名），创建应用后把服务密钥贴这里：',
+  geo: '星图地球需要 token。去 geovisearth.com 注册（免费），在控制台创建应用拿到 token 贴这里：'
+};
+function askKey(kind){
+  var v = prompt(KEY_TIP[kind] || '需要密钥');
+  if(!v) return '';
+  v = v.trim();
+  KEYS[kind] = v;
+  try{ localStorage.setItem('rb_' + kind, v); }catch(e){}
+  return v;
+}
+
 var BASEMAPS = [
   {n:'谷歌卫星大字体', l:[
     {u:'https://mt0.google.com/vt/lyrs=s,h&hl=zh-CN&gl=CN&src=app&x={x}&y={y}&z={z}&scale=2',
@@ -182,17 +200,17 @@ var BASEMAPS = [
   {n:'四维地球', l:[
     {u:'https://swapi{s}.siweiearth.com/sj_raster/v6/wmts/tile/10002601/0?ak=&service=wmts&request=gettile&tilematrix={z}&tilecol={x}&tilerow={y}&product_id=',
      o:{subdomains:'1234', maxZoom:18}},
-    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=cia_w&tk=915de993ea6873664830bf5d8217723c&x={x}&y={y}&l={z}',
+    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=cia_w&tk=__TDT__&x={x}&y={y}&l={z}',
      o:{subdomains:'01234567', maxZoom:18}}]},
-  {n:'天地图影像', l:[
-    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=img_w&tk=4267820f43926eaf808d61dc07269beb&x={x}&y={y}&l={z}',
+  {n:'天地图影像', need:'tdt', l:[
+    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=img_w&tk=__TDT__&x={x}&y={y}&l={z}',
      o:{subdomains:'01234567', maxZoom:18}},
-    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=cia_w&tk=915de993ea6873664830bf5d8217723c&x={x}&y={y}&l={z}',
+    {u:'https://t{s}.tianditu.gov.cn/DataServer?T=cia_w&tk=__TDT__&x={x}&y={y}&l={z}',
      o:{subdomains:'01234567', maxZoom:18}}]},
-  {n:'星图地球', l:[
-    {u:'https://tiles{s}.geovisearth.com/base/v1/img/{z}/{x}/{y}?format=webp&tmsIds=w&token=26ee8d8d392b1cc49d91cd81ef1c802b6a63651541ac9c3d3d1359d8bf844228',
+  {n:'星图地球', need:'geo', l:[
+    {u:'https://tiles{s}.geovisearth.com/base/v1/img/{z}/{x}/{y}?format=webp&tmsIds=w&token=__GEO__',
      o:{subdomains:'1234', maxZoom:18}},
-    {u:'https://tiles{s}.geovisearth.com/base/v1/cia/{z}/{x}/{y}?format=png&tmsIds=w&token=26ee8d8d392b1cc49d91cd81ef1c802b6a63651541ac9c3d3d1359d8bf844228',
+    {u:'https://tiles{s}.geovisearth.com/base/v1/cia/{z}/{x}/{y}?format=png&tmsIds=w&token=__GEO__',
      o:{subdomains:'1234', maxZoom:18}}]},
   {n:'吉林一号', tk:true, l:[
     {u:'https://api.jl1mall.com/getMap/{z}/{x}/{y}?mk=73ad26c4aa6957eef051ecc5a15308b4&tk=__TK__&vf=0&sch=wmts',
@@ -239,10 +257,21 @@ function setBase(i){
       tk=tk.trim();
     }
   }
+  var kv = {};
+  if(bm.need && !KEYS[bm.need]){
+    var got = askKey(bm.need);
+    if(!got){
+      alert('没有填密钥，这个底图用不了。换一个不需要密钥的试试。');
+      return;
+    }
+  }
+  if(bm.need) kv[bm.need] = KEYS[bm.need];
   curBase.forEach(function(x){ map.removeLayer(x); });
   curBase=[];
   bm.l.forEach(function(b){
-    var u=b.u.replace('__TK__', encodeURIComponent(tk));
+    var u = b.u.replace('__TK__', encodeURIComponent(tk));
+    if(kv.tdt) u = u.replace(/__TDT__/g, encodeURIComponent(kv.tdt));
+    if(kv.geo) u = u.replace(/__GEO__/g, encodeURIComponent(kv.geo));
     curBase.push(L.tileLayer(u,b.o).addTo(map));
   });
   document.querySelectorAll('#bm button').forEach(function(x,k){ x.classList.toggle('on',k===i); });
@@ -251,7 +280,7 @@ function setBase(i){
   var box=document.getElementById('bm');
   BASEMAPS.forEach(function(b,i){
     var btn=document.createElement('button');
-    btn.textContent=b.n;
+    btn.textContent=b.n + (b.need ? ' 🔑' : '');
     btn.onclick=function(){ setBase(i); };
     box.appendChild(btn);
   });
