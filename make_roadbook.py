@@ -82,14 +82,38 @@ def main():
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>我的路书 · 谷歌地球收藏</title>
-<style>__CSS__</style>
+<style>__CSS__@media (max-width:768px){
+  #side{position:absolute;left:0;top:0;bottom:0;z-index:1100;width:84%;max-width:330px;
+    box-shadow:4px 0 18px rgba(0,0,0,.45)}
+  body.side-off #side{transform:translateX(-100%);width:84%}
+  #sideToggle{display:flex;width:34px;height:34px}
+  body:not(.side-off) #sideToggle{display:none}
+  .hd .sub{display:none}
+  #bm{width:104px;max-width:104px}
+  #bm button{width:100%;overflow:hidden;text-overflow:ellipsis}
+}
+</style>
 <style>
 html,body{margin:0;height:100%;font:13px/1.5 "Microsoft YaHei",system-ui,sans-serif;background:#0f1720}
 #wrap{display:flex;height:100%}
-#side{width:380px;background:#16202b;color:#cfd8dc;display:flex;flex-direction:column;flex-shrink:0}
+#side{width:380px;background:#16202b;color:#cfd8dc;display:flex;flex-direction:column;flex-shrink:0;
+  transition:width .18s ease,transform .18s ease}
+body.side-off #side{width:0;overflow:hidden;padding:0;border:0}
+/* 收起后浮出来的小按钮 */
+#sideToggle{position:absolute;top:10px;left:10px;z-index:1200;width:30px;height:30px;
+  border-radius:6px;border:1px solid #2f4759;background:rgba(22,32,43,.92);color:#cfd8dc;
+  font-size:15px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center}
+body.side-off #sideToggle{display:flex}
+#sideToggle:hover{background:#2e4354;color:#fff}
+/* 手机上：面板变成抽屉，默认收起 */
+
 .hd{padding:11px 13px 9px;border-bottom:1px solid #263341}
 .hd h1{font-size:15px;margin:0 0 2px;color:#fff;font-weight:600}
 .hd .sub{font-size:10.5px;color:#6b8299;line-height:1.55}
+#collapse{position:absolute;right:8px;top:8px;width:24px;height:24px;border-radius:5px;
+  border:1px solid #2f4759;background:#1c2a36;color:#8fa8bd;cursor:pointer;font-size:10px;line-height:1}
+#collapse:hover{background:#2e4354;color:#fff}
+.hd{position:relative}
 .tools{padding:8px 11px;border-bottom:1px solid #263341;display:flex;gap:7px;align-items:center}
 .tools input{flex:1;background:#1e2b36;border:1px solid #2f4150;color:#dfe6e9;padding:4px 8px;
   border-radius:4px;font-size:12px;outline:none;min-width:0}
@@ -131,8 +155,9 @@ html,body{margin:0;height:100%;font:13px/1.5 "Microsoft YaHei",system-ui,sans-se
 .ex:hover{background:#1e88e5;color:#fff;border-color:#1e88e5}
 #map{flex:1}
 #bm{position:absolute;right:12px;top:10px;z-index:800;background:rgba(22,32,43,.94);
-  border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:4px}
-#bm button{background:#243542;color:#9fb3c8;border:0;padding:5px 11px;border-radius:4px;
+  border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:4px;
+  align-items:flex-start;width:max-content;max-width:calc(100vw - 24px)}
+#bm button{background:#243542;color:#9fb3c8;border:0;padding:5px 11px;border-radius:4px;white-space:nowrap;width:auto;
   font-size:12px;cursor:pointer;text-align:left;white-space:nowrap}
 #bm button:hover{background:#2e4354;color:#fff}
 #bm button.on{background:#1e88e5;color:#fff}
@@ -153,7 +178,8 @@ html,body{margin:0;height:100%;font:13px/1.5 "Microsoft YaHei",system-ui,sans-se
 <div id="wrap">
   <div id="side">
     <div class="hd"><h1>我的路书</h1>
-      <div class="sub">勾选才显示 · 双击任意名字可改名 · 右侧「删」可删</div></div>
+      <div class="sub">勾选才显示 · 双击改名 · 右侧「删」可删</div>
+      <button id="collapse" title="收起面板">◀</button></div>
     <div class="tools">
       <input id="q" placeholder="搜文件夹…">
       <button class="btn g" id="expandAll">展开</button>
@@ -166,6 +192,7 @@ html,body{margin:0;height:100%;font:13px/1.5 "Microsoft YaHei",system-ui,sans-se
     </div>
     <div id="list"></div>
   </div>
+  <button id="sideToggle" title="展开列表">☰</button>
   <div id="map"><div id="bm"></div></div>
 </div>
 <div id="bar"></div>
@@ -764,6 +791,15 @@ function clearAll(){
   updateBar();
 }
 document.getElementById('clearAll').onclick=clearAll;
+
+/* 面板折叠/展开，手机上默认收起来 */
+function toggleSide(off){
+  document.body.classList.toggle('side-off', off);
+  setTimeout(function(){ map.invalidateSize(); }, 200);
+}
+document.getElementById('collapse').onclick=function(){ toggleSide(true); };
+document.getElementById('sideToggle').onclick=function(){ toggleSide(false); };
+if(window.matchMedia('(max-width:768px)').matches) toggleSide(true);
 
 document.getElementById('showName').onchange=function(e){
   SHOWNAME = e.target.checked;
