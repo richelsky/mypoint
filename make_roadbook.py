@@ -141,6 +141,7 @@ html,body{margin:0;height:100%;font:13px/1.5 "Microsoft YaHei",system-ui,sans-se
 #tip{position:absolute;left:calc(380px + (100vw - 380px)/2);top:50%;transform:translate(-50%,-50%);
   z-index:500;color:#7f97ad;font-size:13px;text-align:center;line-height:2;pointer-events:none}
 .leaflet-popup-content{font-size:12px;max-height:260px;overflow:auto}
+.leaflet-control-attribution{display:none!important}
 .ptl{display:none!important}
 #map.zoomed .ptl{display:block!important}
 .ptl{background:rgba(15,23,32,.78)!important;border:0!important;color:#fff!important;
@@ -234,7 +235,7 @@ var BASEMAPS = [
   {n:'无底图', l:[]}
 ];
 
-var map = L.map('map',{preferCanvas:true}).setView([33,102],4);
+var map = L.map('map',{preferCanvas:true, attributionControl:false}).setView([33,102],4);
 
 // 名称标签只在 10 级以上显示，缩小了太密
 function syncLabelZoom(){
